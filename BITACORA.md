@@ -83,6 +83,15 @@ flowchart LR
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado semántico.
 
+### [1.3.0] - 2026-12-02
+#### Añadido / Mejorado
+- **Anclaje Multi-Monitor Real (`launcher_window.py`, `window_utils.py`):** Persistencia de `screen_name` en `config.json` y resolución dinámica `_get_target_screen()`, permitiendo arrastrar y anclar la pestaña flotante en el borde izquierdo o derecho de cualquier monitor conectado (incluyendo pantallas secundarias con coordenadas negativas) con rescate automático al desconectar un monitor.
+- **Iconos Vectoriales Minimalistas en Trazos (`icons.py`) e Icono de Escritorio (`suite_ia.ico`):** Sustitución de emojis por iconos vectoriales 2× DPI (`zap`, `translate`, `subtitles`, `mic`, doble chevron `collapse_right`/`collapse_left`, `swap` y `close`) y creación de acceso directo **Suite IA Local** en el Escritorio de Windows.
+
+#### Corregido
+- **Parpadeo en Barra de Tareas entre Escritorios Virtuales (`launcher_window.py`, `window_utils.py`):** Añadida bandera `Qt.WindowType.Tool` (`WS_EX_TOOLWINDOW`) para visibilidad nativa en todos los escritorios virtuales de Windows 10/11 sin icono duplicado ni movimiento reiterativo en la barra de tareas.
+- **Resolución de Carpeta de `AsistenteDeReunion` (`apps.json`, `launcher_window.py`):** Añadidos `"TraductorLocal"`, `"TraductorAudio"` y `"AsistenteDeReunion"` a `folder_candidates`, pasando 6/6 pruebas de `tests/test_launcher.py`.
+
 ### [1.2.0] - 2026-11-20
 #### Añadido / Mejorado
 - **Catálogo Dinámico `apps.json`:** Carga desacoplada de aplicaciones mediante `load_apps_config()` y `_resolve_app_dir()`, soportando tanto la nueva nomenclatura (`1_TraductorLocal`, `2_TraductorAudio`, `3_Asistente-de-reunion`) como rutas legacy (`08_*`, `09_*`, `10_*`) y futuras herramientas.

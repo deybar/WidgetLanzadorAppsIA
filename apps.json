@@ -6,7 +6,7 @@
         "icon": "文A",
         "icon_bg": "#2563eb",
         "socket": "TraductorLocal_SingleInstance_2026",
-        "folder_candidates": ["1_TraductorLocal", "08_TraductorLocal"],
+        "folder_candidates": ["TraductorLocal", "1_TraductorLocal", "08_TraductorLocal"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -17,7 +17,7 @@
         "icon": "💬",
         "icon_bg": "#0284c7",
         "socket": "TraductorAudio_SingleInstance_2026",
-        "folder_candidates": ["2_TraductorAudio", "09_TraductorAudio"],
+        "folder_candidates": ["TraductorAudio", "2_TraductorAudio", "09_TraductorAudio"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -28,7 +28,7 @@
         "icon": "🎙️",
         "icon_bg": "#10b981",
         "socket": "AsistenteReunion_SingleInstance_2026",
-        "folder_candidates": ["3_Asistente-de-reunion", "10_Asistente-de-reunion"],
+        "folder_candidates": ["AsistenteDeReunion", "3_Asistente-de-reunion", "10_Asistente-de-reunion"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     }

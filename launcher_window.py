@@ -11,13 +11,16 @@ import time
 import threading
 import subprocess
 from typing import Dict, Any, List, Optional
-from PyQt6.QtCore import Qt, QPoint, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QPoint, QTimer, pyqtSignal, QSize
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QGraphicsDropShadowEffect, QApplication, QMenu
 )
 from PyQt6.QtGui import QColor, QCursor, QMouseEvent
 from PyQt6.QtNetwork import QLocalSocket
+
+from icons import make_stroke_icon
+from window_utils import DesktopFollowController, get_screen_for_point
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(APP_DIR)
@@ -32,7 +35,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon": "文A",
         "icon_bg": "#2563eb",
         "socket": "TraductorLocal_SingleInstance_2026",
-        "folder_candidates": ["1_TraductorLocal", "08_TraductorLocal"],
+        "folder_candidates": ["TraductorLocal", "1_TraductorLocal", "08_TraductorLocal"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -43,7 +46,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon": "💬",
         "icon_bg": "#0284c7",
         "socket": "TraductorAudio_SingleInstance_2026",
-        "folder_candidates": ["2_TraductorAudio", "09_TraductorAudio"],
+        "folder_candidates": ["TraductorAudio", "2_TraductorAudio", "09_TraductorAudio"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -54,7 +57,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon": "🎙️",
         "icon_bg": "#10b981",
         "socket": "AsistenteReunion_SingleInstance_2026",
-        "folder_candidates": ["3_Asistente-de-reunion", "10_Asistente-de-reunion"],
+        "folder_candidates": ["AsistenteDeReunion", "3_Asistente-de-reunion", "10_Asistente-de-reunion"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     }
@@ -276,10 +279,21 @@ class AppCardWidget(QFrame):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(10)
 
-        # Icono con fondo distintivo
-        self.icon_badge = QLabel(app_info["icon"], self)
+        # Icono minimalista en trazos con fondo distintivo
+        self.icon_badge = QLabel(self)
         self.icon_badge.setFixedSize(36, 36)
         self.icon_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        app_id = app_info.get("id", "")
+        stroke_map = {
+            "traductor_local": "translate",
+            "traductor_audio": "subtitles",
+            "asistente_reunion": "mic",
+        }
+        stroke_name = stroke_map.get(app_id)
+        if stroke_name:
+            self.icon_badge.setPixmap(make_stroke_icon(stroke_name, "#ffffff", 18, stroke_width=1.8).pixmap(18, 18))
+        else:
+            self.icon_badge.setText(app_info.get("icon", "•"))
         self.icon_badge.setStyleSheet(f"""
             background-color: {app_info.get('icon_bg', '#2563eb')};
             color: #ffffff;
@@ -393,6 +407,7 @@ class QuickLauncherWidget(QWidget):
         self.config = load_config()
         self.apps_config = load_apps_config()
         self.dock_side = self.config.get("dock_side", "right")
+        self.screen_name = self.config.get("screen_name", "")
         self.pos_y = self.config.get("pos_y", 320)
         self.is_expanded = False
 
@@ -416,6 +431,13 @@ class QuickLauncherWidget(QWidget):
         self._init_ui()
         self._apply_geometry()
 
+        # Seguimiento multi-pantalla y multi-escritorio virtual
+        self.desktop_controller = DesktopFollowController(
+            self,
+            follow_virtual_desktops=True,
+            on_screen_changed_cb=self._apply_geometry,
+        )
+
         self.status_timer.start(2000)
         self.refresh_app_statuses()
 
@@ -425,7 +447,8 @@ class QuickLauncherWidget(QWidget):
         self.setWindowTitle("Lanzador Suite IA Local")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint |
-            Qt.WindowType.WindowStaysOnTopHint
+            Qt.WindowType.WindowStaysOnTopHint |
+            Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
@@ -446,8 +469,8 @@ class QuickLauncherWidget(QWidget):
         flap_layout.setContentsMargins(0, 0, 0, 0)
         flap_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.lbl_flap_icon = QLabel("⚡", self.flap)
-        self.lbl_flap_icon.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: bold;")
+        self.lbl_flap_icon = QLabel(self.flap)
+        self.lbl_flap_icon.setPixmap(make_stroke_icon("zap", "#38bdf8", 12, stroke_width=1.8).pixmap(12, 12))
         self.lbl_flap_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         flap_layout.addWidget(self.lbl_flap_icon)
 
@@ -482,22 +505,23 @@ class QuickLauncherWidget(QWidget):
         header_layout.setContentsMargins(0, 0, 0, 2)
         header_layout.setSpacing(6)
 
-        title_lbl = QLabel("🚀 Suite IA Local", self.panel)
+        title_lbl = QLabel("Suite IA Local", self.panel)
         title_lbl.setStyleSheet("color: #38bdf8; font-size: 13px; font-weight: 800;")
         header_layout.addWidget(title_lbl)
 
         header_layout.addStretch()
 
-        self.btn_collapse = QPushButton("▶" if self.dock_side == "right" else "◀", self.panel)
+        self.btn_collapse = QPushButton("", self.panel)
         self.btn_collapse.setToolTip("Plegar al icono flotante")
         self.btn_collapse.setFixedSize(22, 22)
+        self.btn_collapse.setIconSize(QSize(13, 13))
+        self.btn_collapse.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_collapse.setIcon(make_stroke_icon("collapse_right" if self.dock_side == "right" else "collapse_left", "#a1a1aa", 13))
         self.btn_collapse.setStyleSheet("""
             background-color: #18181b;
             color: #a1a1aa;
             border: 1px solid #27272a;
             border-radius: 4px;
-            font-size: 11px;
-            font-weight: bold;
         """)
         self.btn_collapse.clicked.connect(self.collapse_panel)
         header_layout.addWidget(self.btn_collapse)
@@ -514,9 +538,12 @@ class QuickLauncherWidget(QWidget):
         footer_layout.setContentsMargins(0, 4, 0, 0)
         footer_layout.setSpacing(6)
 
-        self.btn_side = QPushButton("⇋ Cambiar Lado", self.panel)
+        self.btn_side = QPushButton("Cambiar Lado", self.panel)
         self.btn_side.setToolTip("Mover icono al otro extremo de la pantalla")
         self.btn_side.setFixedHeight(22)
+        self.btn_side.setIconSize(QSize(12, 12))
+        self.btn_side.setIcon(make_stroke_icon("swap", "#a1a1aa", 12))
+        self.btn_side.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_side.setStyleSheet("""
             background-color: #18181b;
             color: #a1a1aa;
@@ -531,9 +558,12 @@ class QuickLauncherWidget(QWidget):
 
         footer_layout.addStretch()
 
-        self.btn_close = QPushButton("✕ Salir", self.panel)
+        self.btn_close = QPushButton("Salir", self.panel)
         self.btn_close.setToolTip("Cerrar lanzador")
         self.btn_close.setFixedHeight(22)
+        self.btn_close.setIconSize(QSize(12, 12))
+        self.btn_close.setIcon(make_stroke_icon("close", "#ef4444", 12))
+        self.btn_close.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.btn_close.setStyleSheet("""
             background-color: #18181b;
             color: #ef4444;
@@ -585,8 +615,20 @@ class QuickLauncherWidget(QWidget):
             }}
         """)
 
+    def _get_target_screen(self):
+        """Resuelve la pantalla donde está anclado el lanzador (soporte multi-monitor completo)."""
+        app = QApplication.instance()
+        if app is not None and self.screen_name:
+            for scr in app.screens():
+                if scr.name() == self.screen_name:
+                    return scr
+        return QApplication.primaryScreen()
+
     def _apply_geometry(self):
-        screen = QApplication.primaryScreen().availableGeometry()
+        target_scr = self._get_target_screen()
+        if target_scr is None:
+            return
+        screen = target_scr.availableGeometry()
         self.pos_y = max(screen.top() + 4, min(screen.bottom() - 26, self.pos_y))
 
         if not self.is_expanded:
@@ -610,7 +652,7 @@ class QuickLauncherWidget(QWidget):
         self.is_expanded = True
         self.flap.hide()
         self.panel.show()
-        self.btn_collapse.setText("▶" if self.dock_side == "right" else "◀")
+        self.btn_collapse.setIcon(make_stroke_icon("collapse_right" if self.dock_side == "right" else "collapse_left", "#a1a1aa", 13))
         self._apply_geometry()
         self.refresh_app_statuses()
 
@@ -632,7 +674,7 @@ class QuickLauncherWidget(QWidget):
         save_config(self.config)
         self._update_styles()
         self._apply_geometry()
-        self.btn_collapse.setText("▶" if self.dock_side == "right" else "◀")
+        self.btn_collapse.setIcon(make_stroke_icon("collapse_right" if self.dock_side == "right" else "collapse_left", "#a1a1aa", 13))
 
     def _on_app_card_clicked(self, app_info: Dict[str, Any]):
         """Ejecuta o enfoca la aplicación y actualiza indicador visual."""
@@ -731,11 +773,13 @@ class QuickLauncherWidget(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._is_dragging_flap = False
             if self._has_dragged:
-                screen = QApplication.primaryScreen().availableGeometry()
-                cur_center_x = self.x() + self.width() // 2
+                cur_center = QPoint(self.x() + self.width() // 2, self.y() + self.height() // 2)
+                target_scr = get_screen_for_point(cur_center)
+                screen = target_scr.availableGeometry()
+                self.screen_name = target_scr.name()
                 screen_center_x = screen.left() + screen.width() // 2
 
-                if cur_center_x < screen_center_x:
+                if cur_center.x() < screen_center_x:
                     self.dock_side = "left"
                 else:
                     self.dock_side = "right"
@@ -744,6 +788,7 @@ class QuickLauncherWidget(QWidget):
                 self.pos_y = max(screen.top() + 4, min(screen.bottom() - 26, new_y))
 
                 self.config["dock_side"] = self.dock_side
+                self.config["screen_name"] = self.screen_name
                 self.config["pos_y"] = self.pos_y
                 save_config(self.config)
 

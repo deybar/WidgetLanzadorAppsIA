@@ -33,9 +33,34 @@ ENV/
 env/
 .audio_translator_venv/
 
-# Logs
+# Logs y rotación
 *.log
+*.log.*
 launcher_crash.log
+
+# Audios, respaldos y temporales
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.bak
+*.tmp
+
+# Datos sensibles de sesiones locales
+reuniones/
+grabaciones/
+transcripciones/*
+!transcripciones/.gitkeep
+traducciones/
+
+# Configuración personal y secretos locales
+config.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 
 # Operating System Files
 Thumbs.db

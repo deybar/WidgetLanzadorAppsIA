@@ -74,10 +74,8 @@ def main():
         widget = QuickLauncherWidget()
 
         def on_activate():
-            widget.show()
             widget.setWindowState(widget.windowState() & ~Qt.WindowState.WindowMinimized | Qt.WindowState.WindowActive)
-            widget.raise_()
-            widget.activateWindow()
+            widget.desktop_controller.bring_to_current_desktop_and_screen(activate=True)
             widget.expand_panel()
 
         if not ensure_single_instance(app, on_activate):
