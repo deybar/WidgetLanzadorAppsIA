@@ -9,7 +9,7 @@ Este documento detalla la arquitectura de comunicación entre procesos (IPC), el
 El lanzador reside en la carpeta `12_Lanzador-Apps-IA` dentro del directorio padre común de herramientas:
 
 ```
-G:\Mi unidad\08_Programas PC\
+<directorio_suite_ia_local>\
 ├── 08_TraductorLocal\
 │   ├── iniciar.vbs
 │   └── main.py (Socket: "TraductorLocal_SingleInstance_2026")

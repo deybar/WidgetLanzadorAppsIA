@@ -37,7 +37,7 @@ Al hacer clic en la solapa, se expande instantáneamente un panel flotante que p
 
 ## 4. Ecosistema de la Suite Integrada
 
-El lanzador interactúa directamente con tres herramientas hermanas ubicadas en el mismo directorio raíz (`G:\Mi unidad\08_Programas PC\`):
+El lanzador interactúa directamente con tres herramientas hermanas ubicadas en el mismo directorio raíz (`<directorio_suite_ia_local>\`):
 
 ```mermaid
 graph TD
