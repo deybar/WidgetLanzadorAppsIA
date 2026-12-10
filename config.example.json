@@ -3,5 +3,6 @@
     "pos_y": 320,
     "theme": "dark_carbon",
     "opacity": 94,
-    "auto_collapse": true
+    "auto_collapse": true,
+    "global_hotkey": "Ctrl+Alt+Space"
 }
