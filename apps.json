@@ -31,5 +31,17 @@
         "folder_candidates": ["AsistenteDeReunion", "3_Asistente-de-reunion", "10_Asistente-de-reunion"],
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
+    },
+    {
+        "id": "visor_sesiones",
+        "title": "Visor de Sesiones",
+        "subtitle": "Explorar grabaciones y minutas",
+        "icon": "📄",
+        "icon_bg": "#6366f1",
+        "socket": "SuiteSessionViewer_SingleInstance_2026",
+        "folder_candidates": ["Suite-IA-Local/viewer", "VisorSesiones", "viewer"],
+        "entry_script": "session_viewer.py",
+        "vbs_script": "iniciar_visor.vbs",
+        "optional": true
     }
 ]
