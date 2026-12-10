@@ -83,6 +83,11 @@ flowchart LR
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado semántico.
 
+### [2.0.0-dev] - 2026-12-10
+#### Añadido (Empaquetado Windows y Producción)
+- **Soporte Modo Congelado `.exe` (`launcher_window.py`, `main.py`, `apps.json`):** Resolución segura de datos en `%LOCALAPPDATA%\SuiteIALocal\WidgetLanzadorAppsIA`, descubrimiento automático de binarios `.exe` instalados en `%LOCALAPPDATA%\SuiteIALocal\apps\`, bandera CLI `--version` y acceso directo al Gestor/Instalador desde la bandeja.
+- **Pipeline de Compilación y GitHub Releases (`build/build_windows.py`, `build/installer.iss`, `.github/workflows/release-windows.yml`):** Generación reproducible de `WidgetLanzadorAppsIA-win64-portable.zip`, instalador individual sin permisos de Administrador (`WidgetLanzadorAppsIA-Setup-<ver>.exe`) y `SHA256SUMS.txt` en `windows-latest`.
+
 ### [1.5.0] - 2026-12-10
 #### Añadido (Issue #1 — Atajo Global Nativo y Cierre Global de Suite)
 - **Atajo Global Nativo de Windows (`hotkey_utils.py`, `launcher_window.py`, `main.py`):** Implementación sin dependencias externas mediante Win32 `RegisterHotKey` + `QAbstractNativeEventFilter` con presets configurables desde bandeja (`Ctrl+Alt+Space`, `Ctrl+Alt+L`, `Ctrl+Shift+Space`, `Desactivado`) para desplegar o plegar el panel (`toggle_panel_from_hotkey`).

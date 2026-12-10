@@ -22,10 +22,28 @@ from PyQt6.QtNetwork import QLocalSocket
 from icons import make_stroke_icon
 from window_utils import DesktopFollowController, get_screen_for_point
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-PARENT_DIR = os.path.dirname(APP_DIR)
+APP_VERSION = "2.0.0"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+EXEC_DIR = (
+    os.path.dirname(os.path.abspath(sys.executable))
+    if IS_FROZEN
+    else os.path.dirname(os.path.abspath(__file__))
+)
+BUNDLE_DIR = getattr(sys, "_MEIPASS", EXEC_DIR) if IS_FROZEN else EXEC_DIR
+if IS_FROZEN:
+    _local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    APP_DIR = os.path.join(_local_app, "SuiteIALocal", "WidgetLanzadorAppsIA")
+    os.makedirs(APP_DIR, exist_ok=True)
+else:
+    APP_DIR = EXEC_DIR
+
+PARENT_DIR = os.path.dirname(EXEC_DIR)
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
-APPS_JSON_PATH = os.path.join(APP_DIR, "apps.json")
+APPS_JSON_PATH = (
+    os.path.join(EXEC_DIR, "apps.json")
+    if os.path.exists(os.path.join(EXEC_DIR, "apps.json"))
+    else os.path.join(BUNDLE_DIR, "apps.json")
+)
 
 DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
     {
@@ -36,6 +54,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#2563eb",
         "socket": "TraductorLocal_SingleInstance_2026",
         "folder_candidates": ["TraductorLocal", "1_TraductorLocal", "08_TraductorLocal"],
+        "exe_name": "TraductorLocal.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -47,6 +66,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#0284c7",
         "socket": "TraductorAudio_SingleInstance_2026",
         "folder_candidates": ["TraductorAudio", "2_TraductorAudio", "09_TraductorAudio"],
+        "exe_name": "TraductorAudio.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -58,6 +78,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#10b981",
         "socket": "AsistenteReunion_SingleInstance_2026",
         "folder_candidates": ["AsistenteDeReunion", "3_Asistente-de-reunion", "10_Asistente-de-reunion"],
+        "exe_name": "AsistenteDeReunion.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -69,6 +90,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#6366f1",
         "socket": "SuiteSessionViewer_SingleInstance_2026",
         "folder_candidates": ["Suite-IA-Local/viewer", "VisorSesiones", "viewer"],
+        "exe_name": "VisorSesiones.exe",
         "entry_script": "session_viewer.py",
         "vbs_script": "iniciar_visor.vbs",
         "optional": True
@@ -97,8 +119,29 @@ def _resolve_app_dir(candidates: List[str]) -> str:
     return os.path.join(PARENT_DIR, candidates[0] if candidates else "")
 
 
+def _resolve_exe_path(app_dir: str, exe_name: str, candidates: List[str]) -> str:
+    """Busca el binario compilado .exe de una app en %LOCALAPPDATA%\\SuiteIALocal\\apps o junto al lanzador."""
+    if not exe_name:
+        return ""
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    apps_root = os.path.join(local_app, "SuiteIALocal", "apps")
+    probe_paths = [
+        os.path.join(app_dir, exe_name),
+    ]
+    for cand in candidates or []:
+        leaf = cand.replace("\\", "/").split("/")[-1]
+        probe_paths.append(os.path.join(apps_root, cand, exe_name))
+        probe_paths.append(os.path.join(apps_root, leaf, exe_name))
+        probe_paths.append(os.path.join(PARENT_DIR, cand, exe_name))
+        probe_paths.append(os.path.join(PARENT_DIR, leaf, exe_name))
+    for path in probe_paths:
+        if path and os.path.isfile(path):
+            return os.path.abspath(path)
+    return ""
+
+
 def load_apps_config() -> List[Dict[str, Any]]:
-    """Carga las aplicaciones desde apps.json y resuelve sus rutas ejecutables."""
+    """Carga las aplicaciones desde apps.json y resuelve sus rutas ejecutables (.exe o .py)."""
     raw_specs = DEFAULT_APPS_SPEC
     if os.path.exists(APPS_JSON_PATH):
         try:
@@ -122,13 +165,19 @@ def load_apps_config() -> List[Dict[str, Any]]:
 
         entry_script = entry.get("entry_script", "main.py")
         vbs_script = entry.get("vbs_script", "iniciar.vbs")
+        exe_name = entry.get("exe_name", "")
 
         entry["dir"] = app_dir
         entry["main_py"] = os.path.join(app_dir, entry_script)
         entry["vbs_path"] = os.path.join(app_dir, vbs_script)
-        if entry.get("optional", False):
-            if not (os.path.exists(entry["main_py"]) and os.path.exists(entry["vbs_path"])):
-                continue
+        entry["exe_path"] = _resolve_exe_path(app_dir, exe_name, candidates)
+
+        has_exe = bool(entry["exe_path"] and os.path.isfile(entry["exe_path"]))
+        has_script = bool(os.path.exists(entry["main_py"]) and os.path.exists(entry["vbs_path"]))
+        if entry.get("optional", False) and not (has_exe or has_script):
+            continue
+        if IS_FROZEN and not (has_exe or os.path.exists(entry["main_py"])):
+            continue
         resolved.append(entry)
 
     return resolved
@@ -306,10 +355,22 @@ def _resolve_python_executable(app_dir: str) -> Optional[str]:
 
 
 def launch_or_activate(app_info: Dict[str, Any]) -> str:
-    """Si la app está corriendo, la enfoca; si no, la inicia directamente en segundo plano."""
+    """Si la app está corriendo, la enfoca; si no, la inicia (.exe o script Python) en segundo plano."""
     socket_name = app_info.get("socket", "")
     if socket_name and activate_app_by_socket(socket_name):
         return "activated"
+
+    exe_path = app_info.get("exe_path", "")
+    if exe_path and os.path.isfile(exe_path):
+        try:
+            subprocess.Popen(
+                [exe_path],
+                cwd=os.path.dirname(exe_path),
+                close_fds=True,
+            )
+            return "launched"
+        except Exception as e:
+            print(f"[ERROR] Fallo lanzando ejecutable {exe_path}: {e}")
 
     app_dir = app_info.get("dir", "")
     main_py = app_info.get("main_py") or os.path.join(app_dir, "main.py")
