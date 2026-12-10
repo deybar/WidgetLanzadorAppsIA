@@ -205,6 +205,51 @@ def stop_app_by_socket(socket_name: str) -> bool:
     return False
 
 
+def _format_runtime_duration(total_seconds: int) -> str:
+    secs = max(0, int(total_seconds))
+    h = secs // 3600
+    m = (secs % 3600) // 60
+    s = secs % 60
+    if h > 0:
+        return f"{h:02d}:{m:02d}:{s:02d}"
+    return f"{m:02d}:{s:02d}"
+
+
+def read_app_runtime_status(app_id: str) -> Optional[Dict[str, Any]]:
+    """
+    Lee el estado en vivo publicado por una aplicación de la Suite IA Local
+    desde %LOCALAPPDATA%\\SuiteIALocal\\status_<app_id>.json.
+    """
+    if not app_id:
+        return None
+    base_dir = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    status_path = os.path.join(base_dir, "SuiteIALocal", f"status_{app_id}.json")
+    if not os.path.exists(status_path):
+        return None
+    try:
+        with open(status_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict):
+            return None
+        state = str(data.get("state", "")).lower()
+        if state == "closed":
+            return None
+        updated_at = float(data.get("updated_at", 0.0) or 0.0)
+        age = max(0.0, time.time() - updated_at) if updated_at > 0 else 9999.0
+        if state not in ("recording", "paused") and age > 45.0:
+            return None
+        if state == "recording" and age > 180.0:
+            return None
+
+        elapsed = int(data.get("elapsed_seconds", 0) or 0)
+        if state == "recording" and not bool(data.get("is_paused", False)):
+            elapsed = elapsed + int(age)
+        data["live_elapsed_seconds"] = max(0, elapsed)
+        return data
+    except Exception:
+        return None
+
+
 def _resolve_python_executable(app_dir: str) -> Optional[str]:
     """Busca el ejecutable pythonw.exe / python.exe más adecuado para lanzar una app."""
     user_profile = os.environ.get("USERPROFILE") or os.path.expanduser("~")
@@ -319,6 +364,12 @@ class AppCardWidget(QFrame):
         layout.addLayout(text_layout)
         layout.addStretch()
 
+        # Pill de estado de grabación en vivo (ej. ● REC 04:12 / ⏸ 04:12)
+        self.recording_badge = QLabel("", self)
+        self.recording_badge.setObjectName("recording_badge")
+        self.recording_badge.hide()
+        layout.addWidget(self.recording_badge)
+
         # Indicador de estado (Activo / Iniciando / Inactivo)
         self.status_dot = QLabel("○", self)
         self.status_dot.setStyleSheet("color: #71717a; font-size: 13px;")
@@ -337,17 +388,91 @@ class AppCardWidget(QFrame):
             }
         """)
 
-    def update_status(self, is_running: bool, is_starting: bool = False):
+    def update_status(
+        self,
+        is_running: bool,
+        is_starting: bool = False,
+        runtime_status: Optional[Dict[str, Any]] = None
+    ):
         self._is_running = is_running
         if is_running:
+            state = str((runtime_status or {}).get("state", "")).lower()
+            bg_jobs = int((runtime_status or {}).get("bg_jobs", 0) or 0)
+            is_incognito = bool((runtime_status or {}).get("is_incognito", False))
+            elapsed = int((runtime_status or {}).get("live_elapsed_seconds", (runtime_status or {}).get("elapsed_seconds", 0)) or 0)
+            time_str = _format_runtime_duration(elapsed)
+
+            if state == "recording":
+                self.recording_badge.setText(f"● REC {time_str}")
+                self.recording_badge.setStyleSheet("""
+                    background-color: rgba(220, 38, 38, 0.22);
+                    color: #fca5a5;
+                    border: 1px solid #ef4444;
+                    border-radius: 5px;
+                    padding: 2px 6px;
+                    font-size: 10px;
+                    font-weight: 700;
+                    font-family: monospace;
+                """)
+                if is_incognito:
+                    tip = f"Grabando en modo incógnito ({time_str}) — Clic para mostrar barra"
+                else:
+                    tip = f"Grabando reunión ({time_str}) — Clic para enfocar"
+                self.recording_badge.setToolTip(tip)
+                self.recording_badge.show()
+                self.status_dot.hide()
+                return
+
+            if state == "paused":
+                self.recording_badge.setText(f"⏸ {time_str}")
+                self.recording_badge.setStyleSheet("""
+                    background-color: rgba(245, 158, 11, 0.20);
+                    color: #fcd34d;
+                    border: 1px solid #f59e0b;
+                    border-radius: 5px;
+                    padding: 2px 6px;
+                    font-size: 10px;
+                    font-weight: 700;
+                    font-family: monospace;
+                """)
+                self.recording_badge.setToolTip(f"Grabación en pausa ({time_str}) — Clic para enfocar")
+                self.recording_badge.show()
+                self.status_dot.hide()
+                return
+
+            if state == "refining" or bg_jobs > 0:
+                self.recording_badge.setText("⏳ Procesando")
+                self.recording_badge.setStyleSheet("""
+                    background-color: rgba(245, 158, 11, 0.18);
+                    color: #fbbf24;
+                    border: 1px solid #d97706;
+                    border-radius: 5px;
+                    padding: 2px 6px;
+                    font-size: 10px;
+                    font-weight: 700;
+                """)
+                self.recording_badge.setToolTip("Procesando / transcribiendo reunión en segundo plano")
+                self.recording_badge.show()
+                self.status_dot.hide()
+                return
+
+            self.recording_badge.hide()
+            self.status_dot.show()
             self.status_dot.setText("●")
             self.status_dot.setStyleSheet("color: #10b981; font-size: 14px;")
-            self.status_dot.setToolTip("Estado: En ejecución (Clic para enfocar | Clic derecho para opciones)")
+            if is_incognito:
+                self.status_dot.setToolTip("Estado: En ejecución (Modo incógnito — Clic para mostrar barra)")
+            else:
+                self.status_dot.setToolTip("Estado: En ejecución (Clic para enfocar | Clic derecho para opciones)")
         elif is_starting:
+            self.recording_badge.hide()
+            self.status_dot.show()
             self.status_dot.setText("⏳")
             self.status_dot.setStyleSheet("color: #f59e0b; font-size: 12px;")
             self.status_dot.setToolTip("Estado: Iniciando aplicación...")
         else:
+            self.recording_badge.hide()
+            self.status_dot.show()
             self.status_dot.setText("○")
             self.status_dot.setStyleSheet("color: #52525b; font-size: 13px;")
             self.status_dot.setToolTip("Estado: Inactivo (Clic para iniciar | Clic derecho para opciones)")
@@ -438,7 +563,7 @@ class QuickLauncherWidget(QWidget):
             on_screen_changed_cb=self._apply_geometry,
         )
 
-        self.status_timer.start(2000)
+        self.status_timer.start(2500)
         self.refresh_app_statuses()
 
         self.collapse_panel()
@@ -654,6 +779,7 @@ class QuickLauncherWidget(QWidget):
         self.panel.show()
         self.btn_collapse.setIcon(make_stroke_icon("collapse_right" if self.dock_side == "right" else "collapse_left", "#a1a1aa", 13))
         self._apply_geometry()
+        self.status_timer.setInterval(1000)
         self.refresh_app_statuses()
 
         if self.config.get("auto_collapse", True):
@@ -665,6 +791,7 @@ class QuickLauncherWidget(QWidget):
         self.panel.hide()
         self.flap.show()
         self._apply_geometry()
+        self.status_timer.setInterval(2500)
         self.auto_hide_timer.stop()
 
     def toggle_dock_side(self):
@@ -711,7 +838,7 @@ class QuickLauncherWidget(QWidget):
             self.auto_hide_timer.start(8000)
 
     def refresh_app_statuses(self):
-        """Consulta en segundo plano si las aplicaciones están activas."""
+        """Consulta en segundo plano si las aplicaciones están activas y su estado de grabación."""
         if self._status_check_in_flight:
             return
         self._status_check_in_flight = True
@@ -719,10 +846,15 @@ class QuickLauncherWidget(QWidget):
         cards_snapshot = [(card.app_info.get("id", ""), card.app_info.get("socket", "")) for card in self.card_widgets]
 
         def _worker():
-            results: Dict[str, bool] = {}
+            results: Dict[str, Any] = {}
             try:
                 for app_id, sock_name in cards_snapshot:
-                    results[app_id] = check_socket_status(sock_name)
+                    is_running = check_socket_status(sock_name)
+                    runtime_status = read_app_runtime_status(app_id) if is_running else None
+                    results[app_id] = {
+                        "running": is_running,
+                        "runtime": runtime_status,
+                    }
             finally:
                 self._status_check_in_flight = False
             try:
@@ -732,14 +864,21 @@ class QuickLauncherWidget(QWidget):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _apply_app_statuses(self, statuses: Dict[str, bool]):
+    def _apply_app_statuses(self, statuses: Dict[str, Any]):
         now = time.time()
         for card in self.card_widgets:
             app_id = card.app_info.get("id", "")
-            is_running = bool(statuses.get(app_id, False))
+            raw_entry = statuses.get(app_id, False)
+            if isinstance(raw_entry, dict):
+                is_running = bool(raw_entry.get("running", False))
+                runtime_status = raw_entry.get("runtime")
+            else:
+                is_running = bool(raw_entry)
+                runtime_status = None
+
             if is_running:
                 self._starting_apps.pop(app_id, None)
-                card.update_status(True, is_starting=False)
+                card.update_status(True, is_starting=False, runtime_status=runtime_status)
             else:
                 started_at = self._starting_apps.get(app_id)
                 is_starting = False
@@ -748,7 +887,7 @@ class QuickLauncherWidget(QWidget):
                         is_starting = True
                     else:
                         self._starting_apps.pop(app_id, None)
-                card.update_status(False, is_starting=is_starting)
+                card.update_status(False, is_starting=is_starting, runtime_status=None)
 
     # -------------------------------------------------------------
     # Gestión de Clic y Arrastre libre con el ratón

@@ -83,6 +83,11 @@ flowchart LR
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado semántico.
 
+### [1.4.0] - 2026-12-10
+#### Añadido / Mejorado
+- **Estado de Grabación y Tiempo en Vivo (`launcher_window.py`):** Lectura no intrusiva del estado publicado por el Asistente de Reunión en `%LOCALAPPDATA%\SuiteIALocal\status_<app_id>.json` (`read_app_runtime_status`). Cuando el panel está desplegado, la tarjeta muestra en vivo `● REC MM:SS`, `⏸ MM:SS` o `⏳ Procesando` (refrescado cada 1s cuando está expandido y 2.5s al plegarse).
+- **Integración Discreta con Modo Incógnito:** La solapa colapsada se mantiene 100% discreta sin delatar grabaciones activas; al expandir el panel e hacer clic en la tarjeta activa del Asistente de Reunión, se restaura la barra desde modo incógnito mediante señal `ACTIVATE`.
+
 ### [1.3.0] - 2026-12-02
 #### Añadido / Mejorado
 - **Anclaje Multi-Monitor Real (`launcher_window.py`, `window_utils.py`):** Persistencia de `screen_name` en `config.json` y resolución dinámica `_get_target_screen()`, permitiendo arrastrar y anclar la pestaña flotante en el borde izquierdo o derecho de cualquier monitor conectado (incluyendo pantallas secundarias con coordenadas negativas) con rescate automático al desconectar un monitor.
