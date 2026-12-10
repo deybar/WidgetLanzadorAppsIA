@@ -43,7 +43,7 @@ flowchart TD
 ```
 
 ### ¿Por qué existe un entorno compartido en `C:\Users\%USERNAME%\.audio_translator_venv`?
-En discos con sincronización en la nube (como Google Drive `G:\Mi unidad\`), compilar o ejecutar miles de archivos `.pyc` dentro de un `.venv` local puede provocar retrasos de sincronización y bloqueos de archivos por parte de Windows. Alojar el entorno virtual en una ruta local de `C:\` agiliza notablemente los tiempos de carga y respuesta de toda la suite.
+En carpetas con sincronización en la nube (como unidades sincronizadas de escritorio), compilar o ejecutar miles de archivos `.pyc` dentro de un `.venv` local puede provocar retrasos de sincronización y bloqueos de archivos por parte de Windows. Alojar el entorno virtual en una ruta local de `C:\` agiliza notablemente los tiempos de carga y respuesta de toda la suite.
 
 ---
 

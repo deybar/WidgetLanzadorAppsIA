@@ -424,7 +424,8 @@ class AppCardWidget(QFrame):
                 return
 
             if state == "paused":
-                self.recording_badge.setText(f"⏸ {time_str}")
+                label_pause = f"⏸ {time_str}" if elapsed > 0 else "⏸ Pausado"
+                self.recording_badge.setText(label_pause)
                 self.recording_badge.setStyleSheet("""
                     background-color: rgba(245, 158, 11, 0.20);
                     color: #fcd34d;
@@ -435,7 +436,8 @@ class AppCardWidget(QFrame):
                     font-weight: 700;
                     font-family: monospace;
                 """)
-                self.recording_badge.setToolTip(f"Grabación en pausa ({time_str}) — Clic para enfocar")
+                tip_pause = f"En pausa ({time_str}) — Clic para enfocar" if elapsed > 0 else "Monitoreo en pausa — Clic para enfocar"
+                self.recording_badge.setToolTip(tip_pause)
                 self.recording_badge.show()
                 self.status_dot.hide()
                 return

@@ -85,8 +85,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y 
 
 ### [1.4.0] - 2026-12-10
 #### Añadido / Mejorado
-- **Estado de Grabación y Tiempo en Vivo (`launcher_window.py`):** Lectura no intrusiva del estado publicado por el Asistente de Reunión en `%LOCALAPPDATA%\SuiteIALocal\status_<app_id>.json` (`read_app_runtime_status`). Cuando el panel está desplegado, la tarjeta muestra en vivo `● REC MM:SS`, `⏸ MM:SS` o `⏳ Procesando` (refrescado cada 1s cuando está expandido y 2.5s al plegarse).
-- **Integración Discreta con Modo Incógnito:** La solapa colapsada se mantiene 100% discreta sin delatar grabaciones activas; al expandir el panel e hacer clic en la tarjeta activa del Asistente de Reunión, se restaura la barra desde modo incógnito mediante señal `ACTIVATE`.
+- **Estado de Grabación y Tiempo en Vivo Multi-App (`launcher_window.py`):** Lectura no intrusiva del estado publicado en `%LOCALAPPDATA%\SuiteIALocal\status_<app_id>.json` (`read_app_runtime_status`) compatible con **Asistente de Reunión**, **Traductor de Audio** (`● REC MM:SS` / `⏸ MM:SS` / `⏳ Procesando`) y **Traductor Local** (`active` / `⏸ Pausado`). Refresco cada `1 s` cuando está expandido y `2.5 s` al plegarse.
+- **Integración Discreta con Modo Incógnito:** La solapa colapsada se mantiene 100% discreta sin delatar grabaciones activas; al expandir el panel y hacer clic en la tarjeta activa, se restaura la aplicación desde modo incógnito mediante señal `ACTIVATE`.
+- **Seguridad y Limpieza Documental (`scripts/security_precommit_check.py`, `.gitignore`, `doc/`):** Reglas pre-commit reforzadas para bloquear glosarios personales y rutas locales sanitizadas en la documentación técnica.
 
 ### [1.3.0] - 2026-12-02
 #### Añadido / Mejorado
