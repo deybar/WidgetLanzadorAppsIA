@@ -25,7 +25,7 @@ El proyecto funciona como un **orquestador visual e IPC (Inter-Process Communica
 | **DT-01** | **Configuración** | Lista de aplicaciones acoplada en `launcher_window.py`. Externalizada a `apps.json` con resolución dinámica de carpetas (`1_*` y legacy `08_*..10_*`). | **RESUELTO (v1.2.0)** |
 | **DT-02** | **Ciclo de Vida** | Faltaba menú para cerrar o enfocar apps y prevención de doble clic rápido al arrancar. Añadido menú contextual (*Traer al frente*, *Detener aplicación* vía señal `QUIT`, *Abrir carpeta*) y estado `⏳` de arranque. | **RESUELTO (v1.2.0)** |
 | **DT-03** | **Estabilidad IPC** | Sondeo de estado usando `QLocalSocket` en hilos secundarios causaba `RuntimeError` al cerrar. Reemplazado en Windows por llamada nativa `WaitNamedPipeW` vía `ctypes`. | **RESUELTO (v1.2.0)** |
-| **DT-03** | **Atajos Globales** | Carece de combinación de teclas global (Global Hotkey como `Win+Alt+Space` o `Ctrl+Shift+A`) para invocar el panel sin usar el ratón. | **Media** |
+| **DT-03** | **Atajos Globales** | Atajo global nativo en Windows (`RegisterHotKey` + `QAbstractNativeEventFilter` en `hotkey_utils.py`) configurable desde bandeja (`Ctrl+Alt+Space`, `Ctrl+Alt+L`, `Ctrl+Shift+Space`). | **RESUELTO (v1.5.0 / Issue #1)** |
 | **DT-04** | **Resiliencia Venv** | Las rutas al entorno virtual están prefijadas a `C:\Users\%USERNAME%\.audio_translator_venv`. Debe formalizarse una detección más flexible y portable. | **Media** |
 | **DT-05** | **Monitor de Recursos** | No se visualiza el consumo de memoria RAM o VRAM de las apps de IA activas en tiempo real. | **Baja** |
 | **DT-06** | **Animaciones Suaves** | Las transiciones de expansión/plegado son instantáneas mediante `hide()` y `show()`; incorporar `QPropertyAnimation` mejoraría la fluidez visual. | **Baja** |
@@ -58,7 +58,7 @@ flowchart LR
 - [x] Verificación de existencia de las carpetas de las aplicaciones hermanas con fallbacks visuales elegantes si alguna app no está instalada.
 
 ### 🔹 Fase 2: Experiencia de Usuario y Atajos Globales
-- [ ] Soporte para Atajo de Teclado Global en Windows (ej. `Alt + Shift + Z` o configurable) para abrir/plegar el panel flotante.
+- [x] Soporte para Atajo de Teclado Global en Windows (`Ctrl+Alt+Space`, `Ctrl+Alt+L`, `Ctrl+Shift+Space`) para abrir/plegar el panel flotante.
 - [ ] Animación fluida de deslizamiento (*slide-in / slide-out*) mediante `QPropertyAnimation` al abrir y cerrar la solapa.
 - [ ] Selector visual de temas en la interfaz (Dark Carbon, Slate Minimal, OLED Black).
 - [ ] Opción de opacidad regulable para el panel desplegado.
@@ -71,7 +71,7 @@ flowchart LR
   - Abrir carpeta contenedora en el explorador de Windows.
 - [ ] Extensión del protocolo tri-format (`.wav` + `.md` + `.json`) a `09_TraductorAudio` y `08_TraductorLocal`.
 - [ ] Prototipo del Frontend / Visor Intérprete Unificado (Web o Desktop) para explorar sesiones pasadas, reproducir audio con click-to-seek sobre el texto y exportar minutas.
-- [ ] Opción en el footer: "Cerrar todas las aplicaciones de IA activas".
+- [x] Opción en el footer y bandeja: "Cerrar todas las apps IA activas" vía señal IPC `QUIT`.
 
 ### 🔹 Fase 4: Telemetría Local y Métricas
 - [ ] Detección sutil de uso de memoria (RAM / GPU) de las apps activas mediante `psutil` (opcional).
@@ -82,6 +82,17 @@ flowchart LR
 ## 📝 4. Registro Histórico de Cambios (Changelog)
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado semántico.
+
+### [2.0.0-dev] - 2026-12-10
+#### Añadido (Empaquetado Windows y Producción)
+- **Soporte Modo Congelado `.exe` (`launcher_window.py`, `main.py`, `apps.json`):** Resolución segura de datos en `%LOCALAPPDATA%\SuiteIALocal\WidgetLanzadorAppsIA`, descubrimiento automático de binarios `.exe` instalados en `%LOCALAPPDATA%\SuiteIALocal\apps\`, bandera CLI `--version` y acceso directo al Gestor/Instalador desde la bandeja.
+- **Pipeline de Compilación y GitHub Releases (`build/build_windows.py`, `build/installer.iss`, `.github/workflows/release-windows.yml`):** Generación reproducible de `WidgetLanzadorAppsIA-win64-portable.zip`, instalador individual sin permisos de Administrador (`WidgetLanzadorAppsIA-Setup-<ver>.exe`) y `SHA256SUMS.txt` en `windows-latest`.
+
+### [1.5.0] - 2026-12-10
+#### Añadido (Issue #1 — Atajo Global Nativo y Cierre Global de Suite)
+- **Atajo Global Nativo de Windows (`hotkey_utils.py`, `launcher_window.py`, `main.py`):** Implementación sin dependencias externas mediante Win32 `RegisterHotKey` + `QAbstractNativeEventFilter` con presets configurables desde bandeja (`Ctrl+Alt+Space`, `Ctrl+Alt+L`, `Ctrl+Shift+Space`, `Desactivado`) para desplegar o plegar el panel (`toggle_panel_from_hotkey`).
+- **Botón "Cerrar IA" y Acción Global en Bandeja (`launcher_window.py`, `main.py`):** Nuevo helper `stop_all_apps()` y popover no bloqueante `StopAllConfirmPopup` en el pie del panel para detener limpiamente todas las aplicaciones activas mediante señales IPC `QUIT`.
+- **Registro Opcional del Visor de Sesiones (`apps.json`, `launcher_window.py`):** Tarjeta opcional `visor_sesiones` visible automáticamente cuando `Suite-IA-Local/viewer` está disponible en el entorno (`tests/test_hotkey_and_stop_all.py`).
 
 ### [1.4.0] - 2026-12-10
 #### Añadido / Mejorado

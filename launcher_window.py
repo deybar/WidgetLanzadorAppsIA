@@ -22,10 +22,28 @@ from PyQt6.QtNetwork import QLocalSocket
 from icons import make_stroke_icon
 from window_utils import DesktopFollowController, get_screen_for_point
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-PARENT_DIR = os.path.dirname(APP_DIR)
+APP_VERSION = "2.0.0"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+EXEC_DIR = (
+    os.path.dirname(os.path.abspath(sys.executable))
+    if IS_FROZEN
+    else os.path.dirname(os.path.abspath(__file__))
+)
+BUNDLE_DIR = getattr(sys, "_MEIPASS", EXEC_DIR) if IS_FROZEN else EXEC_DIR
+if IS_FROZEN:
+    _local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    APP_DIR = os.path.join(_local_app, "SuiteIALocal", "WidgetLanzadorAppsIA")
+    os.makedirs(APP_DIR, exist_ok=True)
+else:
+    APP_DIR = EXEC_DIR
+
+PARENT_DIR = os.path.dirname(EXEC_DIR)
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
-APPS_JSON_PATH = os.path.join(APP_DIR, "apps.json")
+APPS_JSON_PATH = (
+    os.path.join(EXEC_DIR, "apps.json")
+    if os.path.exists(os.path.join(EXEC_DIR, "apps.json"))
+    else os.path.join(BUNDLE_DIR, "apps.json")
+)
 
 DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
     {
@@ -36,6 +54,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#2563eb",
         "socket": "TraductorLocal_SingleInstance_2026",
         "folder_candidates": ["TraductorLocal", "1_TraductorLocal", "08_TraductorLocal"],
+        "exe_name": "TraductorLocal.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -47,6 +66,7 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#0284c7",
         "socket": "TraductorAudio_SingleInstance_2026",
         "folder_candidates": ["TraductorAudio", "2_TraductorAudio", "09_TraductorAudio"],
+        "exe_name": "TraductorAudio.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
     },
@@ -58,8 +78,22 @@ DEFAULT_APPS_SPEC: List[Dict[str, Any]] = [
         "icon_bg": "#10b981",
         "socket": "AsistenteReunion_SingleInstance_2026",
         "folder_candidates": ["AsistenteDeReunion", "3_Asistente-de-reunion", "10_Asistente-de-reunion"],
+        "exe_name": "AsistenteDeReunion.exe",
         "entry_script": "main.py",
         "vbs_script": "iniciar.vbs"
+    },
+    {
+        "id": "visor_sesiones",
+        "title": "Visor de Sesiones",
+        "subtitle": "Explorar grabaciones y minutas",
+        "icon": "📄",
+        "icon_bg": "#6366f1",
+        "socket": "SuiteSessionViewer_SingleInstance_2026",
+        "folder_candidates": ["Suite-IA-Local/viewer", "VisorSesiones", "viewer"],
+        "exe_name": "VisorSesiones.exe",
+        "entry_script": "session_viewer.py",
+        "vbs_script": "iniciar_visor.vbs",
+        "optional": True
     }
 ]
 
@@ -85,8 +119,29 @@ def _resolve_app_dir(candidates: List[str]) -> str:
     return os.path.join(PARENT_DIR, candidates[0] if candidates else "")
 
 
+def _resolve_exe_path(app_dir: str, exe_name: str, candidates: List[str]) -> str:
+    """Busca el binario compilado .exe de una app en %LOCALAPPDATA%\\SuiteIALocal\\apps o junto al lanzador."""
+    if not exe_name:
+        return ""
+    local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    apps_root = os.path.join(local_app, "SuiteIALocal", "apps")
+    probe_paths = [
+        os.path.join(app_dir, exe_name),
+    ]
+    for cand in candidates or []:
+        leaf = cand.replace("\\", "/").split("/")[-1]
+        probe_paths.append(os.path.join(apps_root, cand, exe_name))
+        probe_paths.append(os.path.join(apps_root, leaf, exe_name))
+        probe_paths.append(os.path.join(PARENT_DIR, cand, exe_name))
+        probe_paths.append(os.path.join(PARENT_DIR, leaf, exe_name))
+    for path in probe_paths:
+        if path and os.path.isfile(path):
+            return os.path.abspath(path)
+    return ""
+
+
 def load_apps_config() -> List[Dict[str, Any]]:
-    """Carga las aplicaciones desde apps.json y resuelve sus rutas ejecutables."""
+    """Carga las aplicaciones desde apps.json y resuelve sus rutas ejecutables (.exe o .py)."""
     raw_specs = DEFAULT_APPS_SPEC
     if os.path.exists(APPS_JSON_PATH):
         try:
@@ -110,10 +165,19 @@ def load_apps_config() -> List[Dict[str, Any]]:
 
         entry_script = entry.get("entry_script", "main.py")
         vbs_script = entry.get("vbs_script", "iniciar.vbs")
+        exe_name = entry.get("exe_name", "")
 
         entry["dir"] = app_dir
         entry["main_py"] = os.path.join(app_dir, entry_script)
         entry["vbs_path"] = os.path.join(app_dir, vbs_script)
+        entry["exe_path"] = _resolve_exe_path(app_dir, exe_name, candidates)
+
+        has_exe = bool(entry["exe_path"] and os.path.isfile(entry["exe_path"]))
+        has_script = bool(os.path.exists(entry["main_py"]) and os.path.exists(entry["vbs_path"]))
+        if entry.get("optional", False) and not (has_exe or has_script):
+            continue
+        if IS_FROZEN and not (has_exe or os.path.exists(entry["main_py"])):
+            continue
         resolved.append(entry)
 
     return resolved
@@ -128,7 +192,8 @@ def load_config() -> Dict[str, Any]:
         "pos_y": 320,
         "theme": "dark_carbon",
         "opacity": 94,
-        "auto_collapse": True
+        "auto_collapse": True,
+        "global_hotkey": "Ctrl+Alt+Space",
     }
     if os.path.exists(CONFIG_PATH):
         try:
@@ -205,6 +270,21 @@ def stop_app_by_socket(socket_name: str) -> bool:
     return False
 
 
+def stop_all_apps(apps_config: List[Dict[str, Any]]) -> List[str]:
+    """Envía la señal IPC QUIT a todas las aplicaciones de la suite actualmente activas."""
+    stopped: List[str] = []
+    for app_info in (apps_config or []):
+        sock_name = app_info.get("socket", "")
+        if not sock_name:
+            continue
+        try:
+            if check_socket_status(sock_name) and stop_app_by_socket(sock_name):
+                stopped.append(str(app_info.get("id") or sock_name))
+        except Exception:
+            pass
+    return stopped
+
+
 def _format_runtime_duration(total_seconds: int) -> str:
     secs = max(0, int(total_seconds))
     h = secs // 3600
@@ -275,10 +355,22 @@ def _resolve_python_executable(app_dir: str) -> Optional[str]:
 
 
 def launch_or_activate(app_info: Dict[str, Any]) -> str:
-    """Si la app está corriendo, la enfoca; si no, la inicia directamente en segundo plano."""
+    """Si la app está corriendo, la enfoca; si no, la inicia (.exe o script Python) en segundo plano."""
     socket_name = app_info.get("socket", "")
     if socket_name and activate_app_by_socket(socket_name):
         return "activated"
+
+    exe_path = app_info.get("exe_path", "")
+    if exe_path and os.path.isfile(exe_path):
+        try:
+            subprocess.Popen(
+                [exe_path],
+                cwd=os.path.dirname(exe_path),
+                close_fds=True,
+            )
+            return "launched"
+        except Exception as e:
+            print(f"[ERROR] Fallo lanzando ejecutable {exe_path}: {e}")
 
     app_dir = app_info.get("dir", "")
     main_py = app_info.get("main_py") or os.path.join(app_dir, "main.py")
@@ -333,6 +425,7 @@ class AppCardWidget(QFrame):
             "traductor_local": "translate",
             "traductor_audio": "subtitles",
             "asistente_reunion": "mic",
+            "visor_sesiones": "file_txt",
         }
         stroke_name = stroke_map.get(app_id)
         if stroke_name:
@@ -526,6 +619,88 @@ class AppCardWidget(QFrame):
                 self.on_action_callback("open_folder", self.app_info)
 
 
+class StopAllConfirmPopup(QFrame):
+    """Popover flotante no bloqueante para confirmar cierre de todas las apps IA activas."""
+    confirmed = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowFlags(
+            Qt.WindowType.Popup
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setObjectName("stop_all_confirm")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(6)
+
+        lbl = QLabel("¿Cerrar todas las apps IA activas?", self)
+        lbl.setStyleSheet("color: #f4f4f5; font-size: 11px; font-weight: 600;")
+        layout.addWidget(lbl)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        btn_cancel = QPushButton("Cancelar", self)
+        btn_cancel.clicked.connect(self.hide)
+        row.addWidget(btn_cancel)
+
+        btn_yes = QPushButton("Cerrar todas", self)
+        btn_yes.setObjectName("btn_confirm_stop_all")
+        btn_yes.clicked.connect(self._on_yes)
+        row.addWidget(btn_yes)
+        layout.addLayout(row)
+
+        self.setStyleSheet("""
+            QFrame#stop_all_confirm {
+                background-color: #18181b;
+                border: 1px solid #3f3f46;
+                border-radius: 8px;
+            }
+            QPushButton {
+                background-color: #27272a;
+                color: #e4e4e7;
+                border: 1px solid #3f3f46;
+                border-radius: 4px;
+                padding: 3px 8px;
+                font-size: 10px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background-color: #3f3f46;
+            }
+            QPushButton#btn_confirm_stop_all {
+                background-color: #b45309;
+                color: #ffffff;
+                border: 1px solid #f59e0b;
+            }
+            QPushButton#btn_confirm_stop_all:hover {
+                background-color: #d97706;
+            }
+        """)
+
+    def popup_near(self, anchor: QWidget):
+        self.adjustSize()
+        top_left = anchor.mapToGlobal(QPoint(0, 0))
+        scr = get_screen_for_point(top_left)
+        pos = QPoint(top_left.x(), top_left.y() - self.height() - 6)
+        if scr is not None:
+            avail = scr.availableGeometry()
+            if pos.y() < avail.top():
+                pos.setY(top_left.y() + anchor.height() + 4)
+            if pos.x() + self.width() > avail.right():
+                pos.setX(avail.right() - self.width() - 6)
+            if pos.x() < avail.left():
+                pos.setX(avail.left() + 6)
+        self.move(pos)
+        self.show()
+        self.raise_()
+
+    def _on_yes(self):
+        self.hide()
+        self.confirmed.emit()
+
+
 class QuickLauncherWidget(QWidget):
     statuses_ready = pyqtSignal(dict)
 
@@ -683,6 +858,26 @@ class QuickLauncherWidget(QWidget):
         self.btn_side.clicked.connect(self.toggle_dock_side)
         footer_layout.addWidget(self.btn_side)
 
+        self.btn_stop_all = QPushButton("Cerrar IA", self.panel)
+        self.btn_stop_all.setToolTip("Detener todas las apps IA activas (IPC QUIT)")
+        self.btn_stop_all.setFixedHeight(22)
+        self.btn_stop_all.setIconSize(QSize(11, 11))
+        self.btn_stop_all.setIcon(make_stroke_icon("stop_square", "#f59e0b", 11))
+        self.btn_stop_all.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.btn_stop_all.setStyleSheet("""
+            background-color: #18181b;
+            color: #fbbf24;
+            border: 1px solid #27272a;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 7px;
+        """)
+        self.stop_all_popup = StopAllConfirmPopup(self)
+        self.stop_all_popup.confirmed.connect(self._execute_stop_all_apps)
+        self.btn_stop_all.clicked.connect(self._on_stop_all_clicked)
+        footer_layout.addWidget(self.btn_stop_all)
+
         footer_layout.addStretch()
 
         self.btn_close = QPushButton("Salir", self.panel)
@@ -804,6 +999,31 @@ class QuickLauncherWidget(QWidget):
         self._update_styles()
         self._apply_geometry()
         self.btn_collapse.setIcon(make_stroke_icon("collapse_right" if self.dock_side == "right" else "collapse_left", "#a1a1aa", 13))
+
+    def toggle_panel_from_hotkey(self):
+        """Alterna visibilidad del panel al invocar el atajo global de Windows."""
+        if self.is_expanded and self.isVisible():
+            self.collapse_panel()
+        else:
+            if hasattr(self, "desktop_controller") and self.desktop_controller is not None:
+                self.desktop_controller.bring_to_current_desktop_and_screen(activate=True)
+            self.expand_panel()
+
+    def _on_stop_all_clicked(self):
+        self.auto_hide_timer.stop()
+        if self.stop_all_popup.isVisible():
+            self.stop_all_popup.hide()
+        else:
+            self.stop_all_popup.popup_near(self.btn_stop_all)
+
+    def _execute_stop_all_apps(self):
+        threading.Thread(
+            target=lambda: stop_all_apps(self.apps_config),
+            daemon=True,
+        ).start()
+        QTimer.singleShot(400, self.refresh_app_statuses)
+        if self.is_expanded and self.config.get("auto_collapse", True):
+            self.auto_hide_timer.start(8000)
 
     def _on_app_card_clicked(self, app_info: Dict[str, Any]):
         """Ejecuta o enfoca la aplicación y actualiza indicador visual."""
