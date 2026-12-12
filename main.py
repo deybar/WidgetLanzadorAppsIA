@@ -7,8 +7,19 @@ import os
 import sys
 
 if "--version" in sys.argv:
-    print("WidgetLanzadorAppsIA v2.0.0")
+    print("WidgetLanzadorAppsIA v2.0.1")
     sys.exit(0)
+
+if "--check-imports" in sys.argv:
+    try:
+        from PyQt6 import QtWidgets, QtNetwork  # noqa: F401
+        import launcher_window  # noqa: F401
+        import hotkey_utils  # noqa: F401
+        print("IMPORTS_OK", flush=True)
+        sys.exit(0)
+    except Exception as exc:
+        print(f"IMPORT_CHECK_FAILED: {exc}", flush=True)
+        sys.exit(1)
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = os.path.dirname(os.path.abspath(sys.executable if IS_FROZEN else __file__))

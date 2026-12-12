@@ -83,6 +83,10 @@ flowchart LR
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y versionado semántico.
 
+### [2.0.1] - 2026-12-11
+#### Mejorado
+- **Empaquetado Windows endurecido:** Añadidos metadatos `VERSIONINFO`, bandera `--noupx`, validación `--check-imports` en GitHub Actions y archivo `LICENSE` (MIT).
+
 ### [2.0.0-dev] - 2026-12-10
 #### Añadido (Empaquetado Windows y Producción)
 - **Soporte Modo Congelado `.exe` (`launcher_window.py`, `main.py`, `apps.json`):** Resolución segura de datos en `%LOCALAPPDATA%\SuiteIALocal\WidgetLanzadorAppsIA`, descubrimiento automático de binarios `.exe` instalados en `%LOCALAPPDATA%\SuiteIALocal\apps\`, bandera CLI `--version` y acceso directo al Gestor/Instalador desde la bandeja.
